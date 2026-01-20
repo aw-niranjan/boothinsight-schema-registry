@@ -1,0 +1,54 @@
+{
+  "schema_metadata": {
+    "make": "",
+    "model": "",
+    "schema_version": "1.0.0",
+    "release_date": "YYYY-MM-DD",
+    "author": "",
+    "description": ""
+  },
+  "metrics": [
+    {
+      "sparkplug_name": "hw/device_id",
+      "canonical_name": "device_id",
+      "display_name": "Unique device identifier",
+      "category": "hardware",
+      "data_type": "string",
+      "unit": "",
+      "value_min": null,
+      "value_max": null,
+      "aggregation_method": "last",
+      "is_cumulative": false,
+      "is_event": false,
+      "dashboard_priority": 1
+    },
+    {
+      "sparkplug_name": "op_i/cabin_temp",
+      "canonical_name": "cabin_temp",
+      "display_name": "Cabin Temperature",
+      "category": "operations",
+      "data_type": "float",
+      "unit": "",
+      "value_min": null,
+      "value_max": null,
+      "aggregation_method": "avg",
+      "is_cumulative": false,
+      "is_event": false,
+      "dashboard_priority": 1
+    },
+    {
+      "sparkplug_name": "hist/hours_spray",
+      "canonical_name": "hours_spray",
+      "display_name": "Spray running hours total",
+      "category": "historical",
+      "data_type": "float",
+      "unit": "",
+      "value_min": null,
+      "value_max": null,
+      "aggregation_method": "last",
+      "is_cumulative": true,
+      "is_event": false,
+      "dashboard_priority": 1
+    }
+  ]
+}

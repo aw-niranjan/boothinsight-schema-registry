@@ -1,0 +1,72 @@
+name: Validate Schema
+
+on:
+  pull_request:
+    paths:
+      - 'schemas/**/*.json'
+    branches:
+      - main
+      - develop
+
+jobs:
+  validate:
+    name: Validate Schema Files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Fetch all history for comparing changes
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install jsonschema
+
+      - name: Get changed schema files
+        id: changed-files
+        uses: tj-actions/changed-files@v44
+        with:
+          files: schemas/**/*.json
+
+      - name: Validate changed schema files
+        if: steps.changed-files.outputs.any_changed == 'true'
+        run: |
+          echo "Validating changed schema files..."
+          echo "Changed files: ${{ steps.changed-files.outputs.all_changed_files }}"
+
+          VALIDATION_FAILED=0
+
+          for file in ${{ steps.changed-files.outputs.all_changed_files }}; do
+            echo ""
+            echo "Validating: $file"
+            if ! python tools/validate_schema.py "$file"; then
+              VALIDATION_FAILED=1
+            fi
+          done
+
+          if [ $VALIDATION_FAILED -eq 1 ]; then
+            echo ""
+            echo "ERROR: Schema validation failed!"
+            exit 1
+          fi
+
+          echo ""
+          echo "SUCCESS: All schema validations passed!"
+
+      - name: Check for duplicate canonical names
+        if: steps.changed-files.outputs.any_changed == 'true'
+        run: |
+          echo "Checking for duplicate canonical names across all schemas..."
+          python tools/check_duplicates.py schemas/
+
+      - name: No schema changes detected
+        if: steps.changed-files.outputs.any_changed != 'true'
+        run: |
+          echo "No schema files were changed in this PR."

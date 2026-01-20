@@ -1,0 +1,85 @@
+name: Sync Schema to Database
+
+on:
+  push:
+    paths:
+      - 'schemas/**/*.json'
+    branches:
+      - main
+      - develop
+
+jobs:
+  sync:
+    name: Sync to Database
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine environment
+        id: env
+        run: |
+          if [ "${{ github.ref_name }}" == "main" ]; then
+            echo "environment=production" >> $GITHUB_OUTPUT
+            echo "webhook_secret=PROD_WEBHOOK_SECRET" >> $GITHUB_OUTPUT
+            echo "Deploying to PRODUCTION"
+          else
+            echo "environment=staging" >> $GITHUB_OUTPUT
+            echo "webhook_secret=STAGING_WEBHOOK_SECRET" >> $GITHUB_OUTPUT
+            echo "Deploying to STAGING"
+          fi
+
+      - name: Get changed schema files
+        id: changed-files
+        uses: tj-actions/changed-files@v44
+        with:
+          files: schemas/**/*.json
+
+      - name: Trigger Lambda webhook
+        if: steps.changed-files.outputs.any_changed == 'true'
+        env:
+          WEBHOOK_URL: ${{ steps.env.outputs.environment == 'production' && secrets.PROD_WEBHOOK_URL || secrets.STAGING_WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ steps.env.outputs.environment == 'production' && secrets.PROD_WEBHOOK_SECRET || secrets.STAGING_WEBHOOK_SECRET }}
+        run: |
+          echo "Environment: ${{ steps.env.outputs.environment }}"
+          echo "Changed files: ${{ steps.changed-files.outputs.all_changed_files }}"
+
+          # Build payload with changed files
+          PAYLOAD=$(cat <<EOF
+          {
+            "repository": "${{ github.repository }}",
+            "branch": "${{ github.ref_name }}",
+            "environment": "${{ steps.env.outputs.environment }}",
+            "commit_sha": "${{ github.sha }}",
+            "changed_files": "${{ steps.changed-files.outputs.all_changed_files }}"
+          }
+          EOF
+          )
+
+          echo "Sending webhook to Lambda..."
+
+          # Send webhook request
+          HTTP_STATUS=$(curl -s -o response.txt -w "%{http_code}" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -H "X-Webhook-Secret: ${WEBHOOK_SECRET}" \
+            -d "${PAYLOAD}" \
+            "${WEBHOOK_URL}")
+
+          echo "HTTP Status: $HTTP_STATUS"
+          cat response.txt
+
+          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+            echo ""
+            echo "SUCCESS: Schema sync triggered for ${{ steps.env.outputs.environment }}"
+          else
+            echo ""
+            echo "ERROR: Webhook failed with status $HTTP_STATUS"
+            exit 1
+          fi
+
+      - name: No schema changes
+        if: steps.changed-files.outputs.any_changed != 'true'
+        run: |
+          echo "No schema files were changed. Skipping sync."
